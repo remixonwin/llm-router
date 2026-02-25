@@ -1,0 +1,131 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run router demo health check",
+			"type": "shell",
+			"command": "curl -f http://localhost:7860/manifest.json && curl -f http://localhost:8001/health",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "Restart router demo app",
+			"type": "shell",
+			"command": "python demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart router demo app with correct Python",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Restart router demo app after installing dependencies",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app with python3.12 -m",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 -m demo.app",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after gradio install override",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after urllib3 install",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after distro install",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after Gradio compatibility fix",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app with FastAPI and manifest.json route",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app with correct FastAPI mounting",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after removing demo.get_app()",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after final FastAPI fix",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run router demo app after removing all errors",
+			"type": "shell",
+			"command": "/home/remixonwin/.local/bin/python3.12 demo/app.py",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

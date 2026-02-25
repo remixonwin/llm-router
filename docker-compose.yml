@@ -1,0 +1,113 @@
+services:
+  # Router Backend - handles routing logic and endpoints
+  router-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: router-backend
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./src/nat_sfc_router/configs/config.yml:/app/config.yml
+      # Mount the source tree so we can iterate on the router code without rebuilding
+      - ./src:/app/src
+    env_file:
+      - demo/.env
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - ROUTER_MODEL_URL=http://qwen-router:8000
+      - ROUTER_MODEL_NAME=Qwen/Qwen3-1.7B
+      - CLIP_SERVER=grpc://clip-server:51000
+    depends_on:
+      qwen-router:
+        condition: service_healthy
+        required: false
+      clip-server:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - router-network
+
+  # Qwen3 1.7B used for intent-based routing
+  qwen-router:
+    image: vllm/vllm-openai:latest
+    container_name: qwen-router
+    profiles:
+      - intent
+    ports:
+      - "8011:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+      - ./qwen3_nonthinking.jinja:/app/qwen3_nonthinking.jinja
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    command: ["--model", "Qwen/Qwen3-1.7B", "--chat-template", "/app/qwen3_nonthinking.jinja"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    networks:
+      - router-network
+
+  # CLIP Embedding Server used for neural network routing
+  clip-server:
+    image: jinaai/clip-as-service:latest
+    container_name: clip-server
+    profiles:
+      - nn
+    ports:
+      - "51000:51000"
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:51000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - router-network
+
+  # Demo Web App - Gradio UI for interacting with the router
+  demo-app:
+    build:
+      context: ./demo
+      dockerfile: Dockerfile
+    container_name: router-demo
+    ports:
+      - "7860:7860"
+    # during development, mount the demo directory so that changes to app.py
+    # (and other source files) propagate immediately without rebuilding the
+    # image. For production you could remove these mounts and rely solely on
+    # the built image.
+    volumes:
+      - ./demo:/app
+    # Use env_file for better secret management - create a .env file in project root
+    # Do NOT commit .env files - they are already in .gitignore
+    env_file:
+      - demo/.env
+    environment:
+      - ROUTER_ENDPOINT=http://router-backend:8001/sfc_router/chat/completions
+    depends_on:
+      router-backend:
+        condition: service_healthy
+    networks:
+      - router-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7860/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  router-network:
+    driver: bridge

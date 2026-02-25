@@ -1,0 +1,37 @@
+.ipynb_checkpoints/
+*.pyc
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment files
+.env
+*.env
+app/.env
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Build artifacts
+*.egg-info/
+*.egg
+dist/
+build/
+eggs/
+.eggs/
+
+# Models and data
+models
+src/router-controller/target/
+routers/
+.Trash-0/
+ngc-cli/
+ngc-cli.md5
+ngccli_linux.zip
+
+# Helm chart override files
+values.override.yaml
+**/values.override.yaml
+.github/
