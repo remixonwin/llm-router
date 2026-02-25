@@ -30,8 +30,8 @@ if [ ! -f ".env" ]; then
     echo "OPENAI_API_KEY=your_openai_api_key"
     echo "NVIDIA_API_KEY=your_nvidia_api_key"
     echo ""
-    echo "You can copy from .env.example:"
-    echo "  cp .env.example .env"
+    echo "You can copy from env_template.txt:"
+    echo "  cp env_template.txt .env"
     echo ""
     read -p "Continue anyway? (y/n) " -n 1 -r
     echo

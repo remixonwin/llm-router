@@ -40,6 +40,10 @@ override-dependencies = [
     "docarray==0.21.1"
 ]
 
+[[tool.uv.override-dependencies]]
+name = "torch"
+index-url = "https://download.pytorch.org/whl/cpu"
+
 [project.entry-points.'nat.components']
 nat_multimodal_agent = "nat_sfc_router.register"
 

@@ -19,6 +19,9 @@ COPY pyproject.toml uv.lock ./
 # Create venv and install dependencies
 RUN uv venv --seed .venv
 
+# Set torch to use CPU-only index before syncing
+RUN uv config set override-dependencies.torch.index-url https://download.pytorch.org/whl/cpu
+
 RUN uv sync --prerelease=allow
 
 # Copy the entire application code including pre-trained model artifacts
@@ -27,9 +30,6 @@ COPY . .
 
 # Install project as editable (CPU-only)
 RUN uv pip install --no-cache-dir .
-
-# Install torch CPU-only version
-RUN .venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 
 # Expose port
 EXPOSE 8001

@@ -35,3 +35,5 @@ ngccli_linux.zip
 values.override.yaml
 **/values.override.yaml
 .github/
+.gemini/
+gha-creds-*.json

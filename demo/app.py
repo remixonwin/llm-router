@@ -10,7 +10,7 @@ import base64
 import gradio as gr
 import requests
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, CancelledError
 from typing import List, Dict, Optional, Tuple
 from dotenv import load_dotenv
 from openai import AzureOpenAI, OpenAI
@@ -31,6 +31,26 @@ ROUTER_ENDPOINT = os.getenv("ROUTER_ENDPOINT", "http://localhost:8001/sfc_router
 AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
 AZURE_OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY")
+
+# Validate required API keys at startup for fail-fast behavior
+def _validate_api_keys():
+    """Validate that required API keys are configured."""
+    missing_keys = []
+    if not AZURE_OPENAI_ENDPOINT:
+        missing_keys.append("AZURE_OPENAI_ENDPOINT")
+    if not AZURE_OPENAI_API_KEY:
+        missing_keys.append("OPENAI_API_KEY (for Azure)")
+    if not NVIDIA_API_KEY:
+        missing_keys.append("NVIDIA_API_KEY")
+    if missing_keys:
+        print(f"[WARNING] Missing API keys: {', '.join(missing_keys)}")
+        print("[WARNING] Some features may not work without proper API configuration.")
+        print("[INFO] Create a .env file - see env_template.txt for reference.")
+        return False
+    return True
+
+# Run validation at module load time (prints warnings but allows demo to run)
+_validate_api_keys()
 
 # Model configurations
 MODELS = {
@@ -77,21 +97,27 @@ def encode_image_to_base64(image_path: str, max_size: Tuple[int, int] = (800, 80
         
     Returns:
         Base64 encoded string of the resized image
+        
+    Raises:
+        IOError: If the image file cannot be opened or processed
     """
-    with Image.open(image_path) as img:
-        # Convert RGBA to RGB if necessary
-        if img.mode == 'RGBA':
-            img = img.convert('RGB')
-        
-        # Resize image while maintaining aspect ratio
-        img.thumbnail(max_size, Image.Resampling.LANCZOS)
-        
-        # Save to bytes buffer with compression
-        buffer = io.BytesIO()
-        img.save(buffer, format='JPEG', quality=85, optimize=True)
-        buffer.seek(0)
-        
-        return base64.b64encode(buffer.read()).decode('utf-8')
+    try:
+        with Image.open(image_path) as img:
+            # Convert RGBA to RGB if necessary
+            if img.mode == 'RGBA':
+                img = img.convert('RGB')
+            
+            # Resize image while maintaining aspect ratio
+            img.thumbnail(max_size, Image.Resampling.LANCZOS)
+            
+            # Save to bytes buffer with compression
+            buffer = io.BytesIO()
+            img.save(buffer, format='JPEG', quality=85, optimize=True)
+            buffer.seek(0)
+            
+            return base64.b64encode(buffer.read()).decode('utf-8')
+    except IOError as e:
+        raise IOError(f"Cannot process image: {e}") from e
 
 
 def call_router(messages: List[Dict]) -> Tuple[Optional[str], Optional[str]]:
@@ -130,7 +156,7 @@ def call_router(messages: List[Dict]) -> Tuple[Optional[str], Optional[str]]:
         except (KeyError, IndexError) as e:
             return None, f"Invalid router response format: {str(e)}"
         except Exception as e:
-            return None, f"Router error: {str(e)}"
+            return None, "Router error: An internal error occurred while processing your request."
     
     # Run blocking request in a thread pool to avoid blocking the UI. Instead
     # of creating a fresh event loop (which previously caused futures to never
@@ -138,7 +164,13 @@ def call_router(messages: List[Dict]) -> Tuple[Optional[str], Optional[str]]:
     # on the resulting Future. Any timeouts are handled inside
     # `_make_request` via the `requests.post(timeout=30)` call.
     future = _executor.submit(_make_request)
-    return future.result()
+    try:
+        return future.result(timeout=30)
+    except TimeoutError:
+        future.cancel()
+        return None, "Router timeout - service may be starting up"
+    except CancelledError:
+        return None, "Router request was cancelled"
 
 
 def call_model_azure_openai(model_config: Dict, messages: List[Dict]) -> Tuple[Optional[str], Optional[str]]:

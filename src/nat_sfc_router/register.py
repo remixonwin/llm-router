@@ -32,6 +32,9 @@ import importlib
 from nat_sfc_router.functions import hf_intent_objective_fn, nn_objective_fn
 import os
 
+# Import schema for request parsing
+from nat_sfc_router.schema.openai_chat_request import OpenAIChatRequest
+
 
 # Create a basic FastAPI app with health check endpoint
 # This is used when NAT framework is not available
@@ -77,9 +80,44 @@ async def _init_router_callable():
 
     # Read config file (location either via env or default path)
     cfg_path = os.getenv("CONFIG_FILE", "config.yml")
+    
+    # Validate config file path to prevent path traversal attacks
+    # Resolve the path and ensure it stays within allowed directories
     try:
+        # Get the current working directory as base (where the app runs)
+        base_dir = os.getcwd()
+        # Use realpath to resolve symlinks and prevent path traversal bypass
+        cfg_path_abs = os.path.realpath(os.path.join(base_dir, cfg_path))
+        
+        # Check if path contains suspicious patterns
+        if ".." in cfg_path:
+            print(f"[register] warning: suspicious config path '{cfg_path}', using default")
+            cfg_path = "config.yml"
+            cfg_path_abs = os.path.abspath(os.path.join(base_dir, cfg_path))
+        
+        # Ensure path stays within the app directory (not system directories)
+        suspicious_dirs = ["/etc", "/root", "/sys", "/proc", "/boot", "/dev"]
+        for sus_dir in suspicious_dirs:
+            if cfg_path_abs.startswith(sus_dir):
+                print(f"[register] warning: config path '{cfg_path}' in restricted directory, using default")
+                cfg_path = "config.yml"
+                cfg_path_abs = os.path.abspath(os.path.join(base_dir, cfg_path))
+                break
+        
+        # Verify the resolved path is within base directory (prevent traversal)
+        # Use realpath for both to handle symlinks properly
+        base_dir_real = os.path.realpath(base_dir)
+        if not cfg_path_abs.startswith(base_dir_real + os.sep) and cfg_path_abs != base_dir_real:
+            print(f"[register] warning: config path '{cfg_path}' outside app directory, using default")
+            cfg_path = "config.yml"
+            cfg_path_abs = os.path.realpath(os.path.join(base_dir, cfg_path))
+        
+        cfg_path = cfg_path_abs
         with open(cfg_path, "r") as f:
             cfg = yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        cfg = {}
+        print(f"[register] warning: config file not found: {cfg_path}, using defaults")
     except Exception as e:
         # If config can't be read just fall back to nn objective
         cfg = {}
@@ -123,28 +161,68 @@ async def _init_router_callable():
 
 @app.post("/sfc_router/chat/completions")
 async def sfc_router_endpoint(request: Request):
-    """Simplified router for demo purposes.
-
-    Instead of invoking the full objective function (which pulls in heavy
-    dependencies and frequently triggered build-time crashes in the container),
-    this stub always returns a fixed model name. The demo UI only needs a valid
-    OpenAI-style response; actual routing logic can be added later.
+    """Router endpoint that uses the configured objective function to route requests.
+    
+    This endpoint reads the request, passes it through the configured routing objective
+    function (either nn_objective_fn or hf_intent_objective_fn), and returns the selected
+    model along with a response in OpenAI-compatible format.
     """
-    # we no longer use _init_router_callable or any routing code
-    # just return a dummy model so clients don't see 404/500 errors
-    model_name = "nvidia/nvidia-nemotron-nano-9b-v2"
-    return {
-        "id": "chatcmpl-" + str(int(time.time())),
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": model_name,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": model_name},
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-    }
+    # Initialize router callable if not already done
+    await _init_router_callable()
+    
+    try:
+        # Parse request body
+        body = await request.json()
+        messages = body.get("messages", [])
+        
+        # Call the router to get the model recommendation
+        if _router_callable is not None:
+            # Create a simple request object for the router
+            chat_request = OpenAIChatRequest(messages=messages, stream=False)
+            
+            # Call the router objective function
+            result = await _router_callable.acall_invoke(chat_request)
+            
+            # Handle both tuple return (model, probabilities) and single model return
+            if isinstance(result, tuple):
+                model_name, probabilities = result
+            else:
+                model_name = result
+        else:
+            # Fallback if router not initialized
+            model_name = "nvidia/nvidia-nemotron-nano-9b-v2"
+            probabilities = {}
+            print("[register] warning: router not initialized, using fallback model")
+        
+        return {
+            "id": "chatcmpl-" + str(int(time.time())),
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model_name,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": model_name},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        }
+    except Exception as e:
+        print(f"[register] error in sfc_router_endpoint: {e}")
+        # Return error in OpenAI-compatible format
+        return {
+            "id": "chatcmpl-" + str(int(time.time())),
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": "error",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "Router error: An internal error occurred while processing your request."},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        }
 
